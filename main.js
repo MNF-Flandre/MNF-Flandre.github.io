@@ -10,6 +10,7 @@
   const handMinute = document.getElementById("hand-minute");
   const handSecond = document.getElementById("hand-second");
   const topbar = document.getElementById("topbar");
+  const heroSection = document.querySelector(".hero");
   const canvas = document.getElementById("ambient-canvas");
   const ctx = canvas.getContext("2d");
 
@@ -235,8 +236,9 @@
       ctx.fill();
     }
 
-    // 2. Full-bleed silky horizon ribbon reacting gently to pointer
-    const baseY = Math.min(height * 0.72, 620) - window.scrollY * 0.18;
+    // 2. Full-bleed silky horizon ribbon anchored cleanly below the hero on any viewport size
+    const heroRect = heroSection ? heroSection.getBoundingClientRect() : null;
+    const baseY = heroRect ? heroRect.bottom - 26 : Math.min(height * 0.78, 660);
     if (baseY > -80 && baseY < height + 120) {
       const grad = ctx.createLinearGradient(0, baseY, width, baseY);
       if (isDark) {

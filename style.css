@@ -320,12 +320,12 @@ main {
 
 /* HERO */
 .hero {
-  min-height: 92vh;
+  min-height: min(86vh, 760px);
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(32px, 5vw, 72px);
-  padding: 110px 0 60px;
+  padding: 110px 0 48px;
 }
 
 .eyebrow {
