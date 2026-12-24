@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MNF-Flandre</title>
+  <meta name="description" content="Study hard for hard study. Quantitative research, AI coding agents, and systems." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Full-viewport frameless ambient light & interactive silk ribbon canvas -->
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-blooms" aria-hidden="true">
+    <span class="bloom bloom-1"></span>
+    <span class="bloom bloom-2"></span>
+    <span class="bloom bloom-3"></span>
+  </div>
+
+  <!-- Minimal floating navigation (no box frame) -->
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#top" aria-label="Back to top">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-name">MNF-Flandre</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#about">About</a>
+      <a href="#work">Work</a>
+      <a href="#stack">Stack</a>
+    </nav>
+
+    <div class="controls">
+      <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle subtle harmonic sound" aria-pressed="false" title="Toggle harmonic sound">
+        <svg class="ico-sound-off" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9.5 4.8L5.6 8H3.2v4h2.4l3.9 3.2V4.8z"/>
+          <path d="M13 8l3.5 4M16.5 8L13 12"/>
+        </svg>
+        <svg class="ico-sound-on" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9.5 4.8L5.6 8H3.2v4h2.4l3.9 3.2V4.8z"/>
+          <path d="M12.8 7.5a3.6 3.6 0 0 1 0 5"/>
+          <path d="M15.1 5.4a6.6 6.6 0 0 1 0 9.2"/>
+        </svg>
+      </button>
+
+      <button id="theme-toggle" class="phase-btn" type="button" aria-label="Switch day and night theme" title="Switch phase">
+        <span class="phase-indicator" aria-hidden="true"></span>
+        <span class="phase-label" id="phase-label">00:00</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO: Frameless full-viewport gallery stage -->
+    <section class="hero" aria-label="Introduction">
+      <div class="hero-copy">
+        <div class="eyebrow">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="phase-clock">00:00  ·  25:00</span>
+        </div>
+
+        <h1 class="hero-title">MNF-Flandre</h1>
+        <div class="silk-rule" aria-hidden="true"></div>
+        <p class="hero-tagline">Study hard for hard study.</p>
+        <p class="hero-domains">Quant &nbsp;·&nbsp; AI Agents &nbsp;·&nbsp; Systems</p>
+
+        <div class="hero-actions">
+          <a class="action-link primary" href="#work">
+            <span>Selected Work</span>
+            <span class="arrow" aria-hidden="true">↓</span>
+          </a>
+          <a class="action-link" href="https://github.com/MNF-Flandre" target="_blank" rel="noopener noreferrer">
+            <span>GitHub</span>
+            <span class="arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Right interactive unboxed sculpture -->
+      <div class="hero-stage" id="hero-stage">
+        <!-- Frosted geometric crystal hexagon -->
+        <svg class="motif-hex" viewBox="0 0 56 56" width="44" height="44" aria-hidden="true">
+          <g transform="translate(28, 30)" fill="none" stroke="currentColor" stroke-width="1.15">
+            <polygon class="hex-fill" points="0,-16 14,-8 14,8 0,16 -14,8 -14,-8"/>
+            <path d="M-8.5 -14.5 L-4.5 -23 L-1.2 -14.5 M1.2 -14.5 L4.5 -23 L8.5 -14.5" stroke-opacity="0.72"/>
+            <circle cx="0" cy="0" r="2" fill="currentColor" stroke="none"/>
+          </g>
+        </svg>
+
+        <!-- Dual-mode left motif: Silk threads & glowing pearls (Dark) <-> Botanical sage sprig (Light) -->
+        <div class="motif-duality" aria-hidden="true">
+          <svg class="duality-dark" viewBox="0 0 96 140" width="88" height="128">
+            <defs>
+              <filter id="pearl-glow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="4.5" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <path d="M16 16 Q48 4 80 16" fill="none" stroke="rgba(148,163,184,0.28)" stroke-width="0.9"/>
+            <g class="thread-a">
+              <line x1="32" y1="12" x2="32" y2="86" stroke="rgba(244,63,94,0.38)" stroke-width="0.85"/>
+              <circle cx="32" cy="91" r="6" fill="rgba(244,63,94,0.22)" filter="url(#pearl-glow)"/>
+              <circle cx="32" cy="91" r="3" fill="#fb7185"/>
+            </g>
+            <g class="thread-b">
+              <line x1="64" y1="12" x2="64" y2="108" stroke="rgba(16,185,129,0.38)" stroke-width="0.85"/>
+              <circle cx="64" cy="113" r="6" fill="rgba(16,185,129,0.22)" filter="url(#pearl-glow)"/>
+              <circle cx="64" cy="113" r="3" fill="#34d399"/>
+            </g>
+          </svg>
+
+          <svg class="duality-light" viewBox="0 0 96 140" width="88" height="128">
+            <g class="sprig-sway">
+              <path d="M20 124 Q42 74 78 40" fill="none" stroke="rgba(5,150,105,0.52)" stroke-width="1.35" stroke-linecap="round"/>
+              <path d="M38 88 C18 80, 15 64, 33 67 C43 69, 43 80, 38 88 Z" fill="rgba(16,185,129,0.24)" stroke="rgba(5,150,105,0.55)" stroke-width="0.9"/>
+              <path d="M52 70 C70 69, 75 84, 58 87 C49 88, 47 77, 52 70 Z" fill="rgba(52,211,153,0.28)" stroke="rgba(5,150,105,0.52)" stroke-width="0.9"/>
+              <path d="M76 42 C70 25, 85 20, 88 36 C89 42, 81 46, 76 42 Z" fill="rgba(16,185,129,0.22)" stroke="rgba(5,150,105,0.5)" stroke-width="0.9"/>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Centerpiece: Interactive Minimalist Lunar Timepiece (click to toggle Time Stop) -->
+        <button class="timepiece" id="timepiece" type="button" aria-label="Toggle time flow" aria-pressed="false" title="Click to pause or resume time">
+          <svg viewBox="0 0 220 220" width="216" height="216">
+            <defs>
+              <linearGradient id="tp-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--dial-rim-a)"/>
+                <stop offset="50%" stop-color="var(--dial-rim-b)"/>
+                <stop offset="100%" stop-color="var(--dial-rim-c)"/>
+              </linearGradient>
+              <linearGradient id="tp-hand" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="var(--hand-top)"/>
+                <stop offset="65%" stop-color="var(--hand-mid)"/>
+                <stop offset="100%" stop-color="var(--hand-bot)"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Slow outer orbit -->
+            <g class="tp-orbit" id="tp-orbit">
+              <circle cx="110" cy="110" r="96" fill="none" stroke="var(--orbit-stroke)" stroke-width="0.9"/>
+              <circle cx="206" cy="110" r="2.6" fill="var(--orbit-star-a)"/>
+              <circle cx="14" cy="110" r="1.8" fill="var(--orbit-star-b)"/>
+            </g>
+
+            <!-- Luminous ring & dial surface -->
+            <circle cx="110" cy="110" r="66" fill="var(--dial-fill)" stroke="url(#tp-rim)" stroke-width="1.35"/>
+
+            <!-- 4 quiet cardinal stars -->
+            <circle cx="110" cy="55" r="1.8" fill="var(--dial-mark-hi)"/>
+            <circle cx="110" cy="165" r="1.3" fill="var(--dial-mark)"/>
+            <circle cx="55" cy="110" r="1.3" fill="var(--dial-mark)"/>
+            <circle cx="165" cy="110" r="1.3" fill="var(--dial-mark)"/>
+
+            <!-- Live / freezeable silver lancet hands -->
+            <g id="hand-hour" transform="rotate(0 110 110)">
+              <polygon points="110,74 113.2,105 110,120 106.8,105" fill="var(--hand-hour)"/>
+            </g>
+            <g id="hand-minute" transform="rotate(0 110 110)">
+              <polygon points="110,60 112.4,104 110,116 107.6,104" fill="url(#tp-hand)"/>
+            </g>
+            <g id="hand-second" transform="rotate(0 110 110)">
+              <line x1="110" y1="122" x2="110" y2="62" stroke="var(--hand-sec)" stroke-width="0.9" stroke-linecap="round"/>
+            </g>
+
+            <circle cx="110" cy="110" r="3.6" fill="var(--bg)" stroke="var(--hand-top)" stroke-width="1.2"/>
+            <circle cx="110" cy="110" r="1.6" fill="var(--accent-primary)"/>
+          </svg>
+        </button>
+
+        <!-- Right motif: Interactive Unboxed Floating Piano Keys -->
+        <div class="piano-cluster" id="piano-cluster" role="group" aria-label="Interactive harmonic keys">
+          <div class="piano-whites">
+            <button class="pkey pkey-white" data-note="0" style="--h: 64px; --delay: 0s;" aria-label="Key 1"></button>
+            <button class="pkey pkey-white is-accent" data-note="1" style="--h: 74px; --delay: 0.2s;" aria-label="Key 2"></button>
+            <button class="pkey pkey-white" data-note="2" style="--h: 64px; --delay: 0.4s;" aria-label="Key 3"></button>
+            <button class="pkey pkey-white" data-note="3" style="--h: 60px; --delay: 0.6s;" aria-label="Key 4"></button>
+            <button class="pkey pkey-white is-accent" data-note="4" style="--h: 78px; --delay: 0.8s;" aria-label="Key 5"></button>
+            <button class="pkey pkey-white" data-note="5" style="--h: 64px; --delay: 1.0s;" aria-label="Key 6"></button>
+            <button class="pkey pkey-white" data-note="6" style="--h: 56px; --delay: 1.2s;" aria-label="Key 7"></button>
+          </div>
+          <div class="piano-sharps" aria-hidden="true">
+            <button class="pkey pkey-sharp" data-note="7" style="left: 13px;" tabindex="-1"></button>
+            <button class="pkey pkey-sharp" data-note="8" style="left: 33px;" tabindex="-1"></button>
+            <button class="pkey pkey-sharp" data-note="9" style="left: 73px;" tabindex="-1"></button>
+            <button class="pkey pkey-sharp" data-note="10" style="left: 93px;" tabindex="-1"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Five quiet shimmer dots divider -->
+    <div class="five-dots" aria-hidden="true">
+      <span class="dot d1"></span>
+      <span class="dot d2"></span>
+      <span class="dot d3"></span>
+      <span class="dot d4"></span>
+      <span class="dot d5"></span>
+    </div>
+
+    <!-- ABOUT ME: Generous blank editorial slot -->
+    <section class="section reveal" id="about">
+      <h2 class="section-heading">About</h2>
+      <div class="about-body">
+        <!-- 在这里自由填写你的自我介绍、研究兴趣、思考碎片或爱好 -->
+        <p class="about-placeholder">To be written.</p>
+        <p class="about-note">
+          Exploring <strong>quantitative research</strong>, <strong>AI coding agents</strong>, and developer tooling.
+        </p>
+      </div>
+    </section>
+
+    <!-- SELECTED WORK: Frameless gallery list (zero box borders) -->
+    <section class="section reveal" id="work">
+      <h2 class="section-heading">Selected Work</h2>
+      <div class="work-list">
+        <a class="work-item" href="https://github.com/MNF-Flandre/Skills4Codex2rwTSL" target="_blank" rel="noopener noreferrer">
+          <div class="work-main">
+            <div class="work-title-row">
+              <span class="work-title">Skills4Codex2rwTSL</span>
+              <span class="work-arrow" aria-hidden="true">↗</span>
+            </div>
+            <p class="work-desc">
+              TSL documentation layer, Python validation backend, and VS Code workbench built for Coding Agents.
+            </p>
+          </div>
+          <div class="work-tags">
+            <span>TypeScript</span>
+            <span>Python</span>
+            <span>VSIX</span>
+          </div>
+        </a>
+
+        <!-- 后续新增项目直接复制上方 <a class="work-item"> ... </a> 即可 -->
+      </div>
+
+      <a class="more-link" href="https://github.com/MNF-Flandre?tab=repositories" target="_blank" rel="noopener noreferrer">
+        <span>All repositories on GitHub</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </section>
+
+    <!-- STACK: Airy typographic index (no noisy badge boxes) -->
+    <section class="section reveal" id="stack">
+      <h2 class="section-heading">Focus &amp; Stack</h2>
+      <div class="stack-grid">
+        <div class="stack-col">
+          <h3 class="stack-label">Languages</h3>
+          <p class="stack-items">Python · TypeScript</p>
+        </div>
+        <div class="stack-col">
+          <h3 class="stack-label">Agent &amp; IDE</h3>
+          <p class="stack-items">AI Coding Agents · VS Code Extensions · VSIX</p>
+        </div>
+        <div class="stack-col">
+          <h3 class="stack-label">Research</h3>
+          <p class="stack-items">Quantitative Research · TSL · Systems</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="five-dots small" aria-hidden="true">
+      <span class="dot d1"></span>
+      <span class="dot d2"></span>
+      <span class="dot d3"></span>
+      <span class="dot d4"></span>
+      <span class="dot d5"></span>
+    </div>
+    <p class="footer-line">
+      <span>Study hard for hard study.</span>
+      <span class="sep" aria-hidden="true">·</span>
+      <a href="https://github.com/MNF-Flandre" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </p>
+  </footer>
+
+  <script src="./main.js"></script>
+</body>
+</html>
