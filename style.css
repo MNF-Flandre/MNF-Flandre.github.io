@@ -318,10 +318,92 @@ button:focus-visible {
   background: var(--work-hover-bg);
 }
 
-.icon-btn .ico-sound-on { display: none; }
-.icon-btn[aria-pressed="true"] { color: var(--accent-rose); }
-.icon-btn[aria-pressed="true"] .ico-sound-off { display: none; }
-.icon-btn[aria-pressed="true"] .ico-sound-on { display: block; }
+.bgm-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bgm-drawer {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  transition: width 0.35s var(--ease), opacity 0.3s var(--ease);
+}
+
+.bgm-control:hover .bgm-drawer,
+.bgm-control:focus-within .bgm-drawer {
+  width: 66px;
+  opacity: 1;
+}
+
+.bgm-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 58px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--hairline-hover);
+  outline: none;
+  cursor: pointer;
+}
+
+.bgm-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  cursor: pointer;
+}
+
+.bgm-slider::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  cursor: pointer;
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 13px;
+  padding: 0 2px;
+}
+
+.eq-bar {
+  width: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transition: height 0.25s var(--ease), background-color 0.3s var(--ease);
+}
+
+.eq-bar.b1 { height: 5px; }
+.eq-bar.b2 { height: 10px; }
+.eq-bar.b3 { height: 7px; }
+
+.bgm-btn[aria-pressed="true"] {
+  color: var(--accent-rose);
+}
+
+.bgm-btn[aria-pressed="true"] .eq-bar {
+  animation: eq-breathe 1.35s ease-in-out infinite;
+}
+
+.bgm-btn[aria-pressed="true"] .eq-bar.b1 { animation-delay: 0s; }
+.bgm-btn[aria-pressed="true"] .eq-bar.b2 { animation-delay: -0.45s; }
+.bgm-btn[aria-pressed="true"] .eq-bar.b3 { animation-delay: -0.9s; }
+
+@keyframes eq-breathe {
+  0%, 100% { transform: scaleY(0.45); transform-origin: bottom; }
+  50% { transform: scaleY(1.15); transform-origin: bottom; }
+}
 
 .phase-indicator {
   width: 8px;
@@ -974,15 +1056,36 @@ html.js .reveal.visible {
   }
 }
 
-/* Proper Reduced Motion: disable infinite animations cleanly instead of 0.01ms strobing! */
+/* Adaptive Gentle Motion under OS reduced-motion:
+   Eliminates harsh flashes/pings while preserving calm, zero-strobe breathing & gentle drift.
+   Clicking the lunar timepiece freezes everything cleanly at any time. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
-  *, *::before, *::after {
+  .pulse-dot::after {
     animation: none !important;
-    transition-duration: 0.01ms !important;
+    opacity: 0;
+  }
+
+  .bloom {
+    animation-duration: 18s;
+  }
+
+  .tp-orbit {
+    animation-duration: 110s;
+  }
+
+  .motif-hex,
+  .thread-a,
+  .thread-b,
+  .sprig-sway {
+    animation-duration: 9.5s;
+  }
+
+  .five-dots .dot {
+    animation-duration: 6.5s;
   }
 
   html.js .reveal {

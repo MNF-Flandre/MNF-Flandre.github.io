@@ -1,10 +1,24 @@
 (() => {
+  /* =========================================================
+     BGM Config:
+     - 默认开箱即用：纯代码实时合成双面氛围音乐（零体积、零版权风险）
+     - 如果你用 Suno / Lyria 或本地准备好了昼夜双曲：
+       把文件放到 ./audio/night.mp3 和 ./audio/day.mp3，
+       然后把下方 USE_CUSTOM_AUDIO 改为 true，即可自动淡入淡出切换！
+     ========================================================= */
+  const USE_CUSTOM_AUDIO = false;
+  const BGM_TRACKS = {
+    dark: "./audio/night.mp3",
+    light: "./audio/day.mp3"
+  };
+
   const html = document.documentElement;
   const body = document.body;
   const themeBtn = document.getElementById("theme-toggle");
   const phaseLabel = document.getElementById("phase-label");
   const phaseClock = document.getElementById("phase-clock");
-  const soundBtn = document.getElementById("sound-toggle");
+  const bgmBtn = document.getElementById("bgm-toggle");
+  const bgmSlider = document.getElementById("bgm-volume");
   const timepiece = document.getElementById("timepiece");
   const handHour = document.getElementById("hand-hour");
   const handMinute = document.getElementById("hand-minute");
@@ -17,13 +31,271 @@
 
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let reducedMotion = motionQuery.matches;
-  let soundEnabled = false;
   let timeStopped = false;
-  let audioCtx = null;
-  let masterCompressor = null;
 
   /* ---------------------------------------------------------
-     1. Safe Theme Duality (00:00 · 25:00 <-> 12:00 · 07:00)
+     1. Adaptive Performance Tier (Device + Live FPS Governor)
+     --------------------------------------------------------- */
+  const cpuCores = navigator.hardwareConcurrency || 4;
+  let perfTier = (cpuCores <= 4 || window.innerWidth < 768) ? 1 : 2; // 2=full, 1=balanced, 0=lightweight
+  let slowFrameStreak = 0;
+
+  function motionSpeedScale() {
+    if (reducedMotion) return 0.55;
+    if (perfTier === 0) return 0.72;
+    return 1.0;
+  }
+
+  function targetMoteCount(w) {
+    if (perfTier === 0) return 12;
+    if (reducedMotion || w < 768) return 18;
+    return perfTier === 2 ? 32 : 22;
+  }
+
+  function ribbonStepPx() {
+    if (perfTier === 0) return 32;
+    if (perfTier === 1 || reducedMotion) return 24;
+    return 18;
+  }
+
+  /* ---------------------------------------------------------
+     2. Dual-Track BGM & Piano Audio Engine
+        (Custom MP3 Crossfade OR Built-in Generative Ambient)
+     --------------------------------------------------------- */
+  let audioCtx = null;
+  let masterFilter = null;
+  let masterGain = null;
+  let masterCompressor = null;
+  let bgmPlaying = false;
+  let bgmVolume = (Number(bgmSlider?.value || 48)) / 100;
+
+  // Custom MP3 crossfade state
+  let customAudio = null; // { dark: { el, gain }, light: { el, gain } }
+
+  // Generative ambient scheduler state
+  let genTimer = null;
+  let genStep = 0;
+
+  const NIGHT_FREQS = [293.66, 329.63, 349.23, 392.0, 440.0, 466.16, 523.25, 311.13, 369.99, 415.3, 493.88];
+  const DAY_FREQS   = [349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 369.99, 415.3, 466.16, 554.37];
+
+  // Nocturnal D-minor 9 / Bb-maj7 / G-min9 / A-sus4 voicings (Hz)
+  const NIGHT_CHORDS = [
+    [146.83, 220.00, 261.63, 329.63, 349.23],
+    [116.54, 174.61, 220.00, 293.66, 349.23],
+    [196.00, 233.08, 293.66, 349.23, 440.00],
+    [110.00, 164.81, 220.00, 293.66, 329.63]
+  ];
+  // Sunlit F-maj9 / C-add9 / Dm9 / Bb-maj7 voicings (Hz)
+  const DAY_CHORDS = [
+    [174.61, 261.63, 329.63, 392.00, 440.00],
+    [130.81, 196.00, 293.66, 329.63, 392.00],
+    [146.83, 220.00, 261.63, 329.63, 440.00],
+    [116.54, 174.61, 220.00, 293.66, 392.00]
+  ];
+
+  const keyCooldowns = new Map();
+  const keyTimers = new WeakMap();
+
+  function ensureAudioGraph() {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return true;
+    }
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return false;
+    audioCtx = new AudioCtor();
+
+    masterFilter = audioCtx.createBiquadFilter();
+    masterFilter.type = "lowpass";
+    masterFilter.frequency.value = timeStopped ? 680 : 16000;
+    masterFilter.Q.value = 0.7;
+
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = bgmVolume * 0.75;
+
+    masterCompressor = audioCtx.createDynamicsCompressor();
+    masterFilter.connect(masterGain);
+    masterGain.connect(masterCompressor);
+    masterCompressor.connect(audioCtx.destination);
+    return true;
+  }
+
+  function updateMasterFilterForTimeStop() {
+    if (!audioCtx || !masterFilter) return;
+    const now = audioCtx.currentTime;
+    masterFilter.frequency.cancelScheduledValues(now);
+    masterFilter.frequency.setTargetAtTime(timeStopped ? 680 : 16000, now, 0.25);
+  }
+
+  function playSoftNote(freq, { volume = 0.075, duration = 1.6, pad = false } = {}) {
+    if (!ensureAudioGraph()) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const overtone = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const overGain = audioCtx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.type = "triangle";
+    overtone.frequency.setValueAtTime(pad ? freq * 1.5 : freq * 2, now);
+
+    const attack = pad ? 0.85 : 0.024;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    overGain.gain.setValueAtTime(0.0001, now);
+    overGain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume * (pad ? 0.14 : 0.22)), now + attack);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.65);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    overGain.connect(gain);
+    gain.connect(masterFilter);
+
+    osc.onended = () => {
+      osc.disconnect();
+      overtone.disconnect();
+      overGain.disconnect();
+      gain.disconnect();
+    };
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + duration + 0.06);
+    overtone.stop(now + duration * 0.7 + 0.06);
+  }
+
+  function playHarmonic(idx) {
+    const nowMs = performance.now();
+    if (nowMs - (keyCooldowns.get(idx) || 0) < 65) return;
+    keyCooldowns.set(idx, nowMs);
+    const isDark = html.getAttribute("data-theme") === "dark";
+    const table = isDark ? NIGHT_FREQS : DAY_FREQS;
+    playSoftNote(table[idx % table.length], { volume: 0.08, duration: 1.5 });
+  }
+
+  /* Custom MP3 tracks crossfade */
+  function initCustomTracks() {
+    if (customAudio || !ensureAudioGraph()) return;
+    const makeTrack = (src) => {
+      const el = new Audio(src);
+      el.loop = true;
+      el.crossOrigin = "anonymous";
+      el.preload = "auto";
+      const srcNode = audioCtx.createMediaElementSource(el);
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.0001;
+      srcNode.connect(gain);
+      gain.connect(masterFilter);
+      return { el, gain };
+    };
+    customAudio = {
+      dark: makeTrack(BGM_TRACKS.dark),
+      light: makeTrack(BGM_TRACKS.light)
+    };
+  }
+
+  function syncCustomCrossfade() {
+    if (!customAudio || !audioCtx) return;
+    const isDark = html.getAttribute("data-theme") === "dark";
+    const now = audioCtx.currentTime;
+    const active = isDark ? customAudio.dark : customAudio.light;
+    const inactive = isDark ? customAudio.light : customAudio.dark;
+
+    if (bgmPlaying) {
+      active.el.play().catch(() => {});
+      inactive.el.play().catch(() => {});
+      active.gain.gain.cancelScheduledValues(now);
+      inactive.gain.gain.cancelScheduledValues(now);
+      active.gain.gain.setTargetAtTime(0.85, now, 0.45);
+      inactive.gain.gain.setTargetAtTime(0.0001, now, 0.45);
+    } else {
+      active.gain.gain.setTargetAtTime(0.0001, now, 0.25);
+      inactive.gain.gain.setTargetAtTime(0.0001, now, 0.25);
+      setTimeout(() => {
+        if (!bgmPlaying && customAudio) {
+          customAudio.dark.el.pause();
+          customAudio.light.el.pause();
+        }
+      }, 650);
+    }
+  }
+
+  /* Built-in Generative Felt-Piano & Velvet-Pad BGM */
+  function scheduleGenerativeTick() {
+    if (!bgmPlaying) return;
+    if (!document.hidden) {
+      const isDark = html.getAttribute("data-theme") === "dark";
+      const chords = isDark ? NIGHT_CHORDS : DAY_CHORDS;
+      const chordIdx = Math.floor(genStep / 6) % chords.length;
+      const beatInBar = genStep % 6;
+      const chord = chords[chordIdx];
+
+      if (beatInBar === 0) {
+        // Warm low pad foundation on bar downbeat
+        playSoftNote(chord[0], { volume: 0.042, duration: 5.2, pad: true });
+        playSoftNote(chord[1], { volume: 0.028, duration: 4.8, pad: true });
+      }
+
+      // Sparse poetic piano droplet pattern (leaves breathing silence)
+      const pattern = isDark ? [2, 4, -1, 3, 2, -1] : [2, 3, 4, -1, 3, 2];
+      const noteSlot = pattern[beatInBar];
+      if (noteSlot >= 0) {
+        const octaveLift = (genStep % 12 === 7) ? 2 : 1;
+        playSoftNote(chord[noteSlot] * octaveLift, {
+          volume: isDark ? 0.042 : 0.038,
+          duration: 2.3
+        });
+      }
+      genStep++;
+    }
+    const intervalMs = html.getAttribute("data-theme") === "dark" ? 860 : 780;
+    genTimer = setTimeout(scheduleGenerativeTick, intervalMs);
+  }
+
+  function startBgm() {
+    if (!ensureAudioGraph()) return;
+    bgmPlaying = true;
+    bgmBtn.setAttribute("aria-pressed", "true");
+    if (USE_CUSTOM_AUDIO) {
+      initCustomTracks();
+      syncCustomCrossfade();
+    } else {
+      if (genTimer) clearTimeout(genTimer);
+      scheduleGenerativeTick();
+    }
+  }
+
+  function stopBgm() {
+    bgmPlaying = false;
+    bgmBtn.setAttribute("aria-pressed", "false");
+    if (USE_CUSTOM_AUDIO) {
+      syncCustomCrossfade();
+    } else if (genTimer) {
+      clearTimeout(genTimer);
+      genTimer = null;
+    }
+  }
+
+  bgmBtn.addEventListener("click", () => {
+    if (bgmPlaying) stopBgm();
+    else startBgm();
+  });
+
+  if (bgmSlider) {
+    bgmSlider.addEventListener("input", () => {
+      bgmVolume = Number(bgmSlider.value) / 100;
+      if (masterGain && audioCtx) {
+        masterGain.gain.setTargetAtTime(bgmVolume * 0.75, audioCtx.currentTime, 0.05);
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------
+     3. Safe Theme Duality (00:00 · 25:00 <-> 12:00 · 07:00)
      --------------------------------------------------------- */
   function readSavedTheme() {
     try {
@@ -45,19 +317,18 @@
     phaseLabel.textContent = isDark ? "00:00" : "12:00";
     phaseClock.textContent = isDark ? "00:00  ·  25:00" : "12:00  ·  07:00";
     saveTheme(theme);
+    if (USE_CUSTOM_AUDIO && bgmPlaying) syncCustomCrossfade();
     if (shouldRender && ambW > 0) renderBoth();
   }
 
   themeBtn.addEventListener("click", () => {
     const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(next, true);
-    if (soundEnabled) {
-      playHarmonic(next === "dark" ? 0 : 4);
-    }
+    if (bgmPlaying) playHarmonic(next === "dark" ? 0 : 4);
   });
 
   /* ---------------------------------------------------------
-     2. Minimalist Lunar Timepiece (CSS transform, 1Hz updates)
+     4. Minimalist Lunar Timepiece & Time-Stop
      --------------------------------------------------------- */
   let lastClockKey = "";
 
@@ -90,83 +361,12 @@
     } else {
       updateClock(true);
     }
+    updateMasterFilterForTimeStop();
     syncLoop();
     renderBoth();
   });
 
-  /* ---------------------------------------------------------
-     3. Interactive Unboxed Piano Keys & Soft Web Audio Harmonics
-     --------------------------------------------------------- */
-  const NIGHT_FREQS = [293.66, 329.63, 349.23, 392.0, 440.0, 466.16, 523.25, 311.13, 369.99, 415.3, 493.88];
-  const DAY_FREQS   = [349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 369.99, 415.3, 466.16, 554.37];
-  const keyCooldowns = new Map();
-  const keyTimers = new WeakMap();
-
-  function playHarmonic(idx) {
-    const nowMs = performance.now();
-    if (nowMs - (keyCooldowns.get(idx) || 0) < 65) return;
-    keyCooldowns.set(idx, nowMs);
-
-    try {
-      if (!audioCtx) {
-        const AudioCtor = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtor) return;
-        audioCtx = new AudioCtor();
-        masterCompressor = audioCtx.createDynamicsCompressor();
-        masterCompressor.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
-      }
-
-      const isDark = html.getAttribute("data-theme") === "dark";
-      const table = isDark ? NIGHT_FREQS : DAY_FREQS;
-      const freq = table[idx % table.length];
-      const now = audioCtx.currentTime;
-
-      const osc = audioCtx.createOscillator();
-      const overtone = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const overGain = audioCtx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      overtone.type = "triangle";
-      overtone.frequency.setValueAtTime(freq * 2, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-
-      overGain.gain.setValueAtTime(0.0001, now);
-      overGain.gain.exponentialRampToValueAtTime(0.018, now + 0.015);
-      overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
-
-      osc.connect(gain);
-      overtone.connect(overGain);
-      overGain.connect(gain);
-      gain.connect(masterCompressor);
-
-      osc.onended = () => {
-        osc.disconnect();
-        overtone.disconnect();
-        overGain.disconnect();
-        gain.disconnect();
-      };
-
-      osc.start(now);
-      overtone.start(now);
-      osc.stop(now + 1.5);
-      overtone.stop(now + 0.7);
-    } catch {}
-  }
-
-  soundBtn.addEventListener("click", () => {
-    soundEnabled = !soundEnabled;
-    soundBtn.setAttribute("aria-pressed", String(soundEnabled));
-    if (soundEnabled) playHarmonic(4);
-  });
-
+  /* Piano key interactions */
   document.querySelectorAll(".pkey").forEach((key) => {
     const idx = Number(key.dataset.note || 0);
     const pulseKey = () => {
@@ -178,19 +378,19 @@
 
     key.addEventListener("click", () => {
       pulseKey();
-      if (!reducedMotion && !timeStopped) spawnSparkFromElement(key);
-      if (soundEnabled) playHarmonic(idx);
+      if (!timeStopped) spawnSparkFromElement(key);
+      if (bgmPlaying) playHarmonic(idx);
     });
 
     key.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse") return;
-      if (!reducedMotion && !timeStopped) spawnSparkFromElement(key);
-      if (soundEnabled) playHarmonic(idx);
+      if (!timeStopped) spawnSparkFromElement(key);
+      if (bgmPlaying) playHarmonic(idx);
     });
   });
 
   /* ---------------------------------------------------------
-     4. Canvases: Ambient Motes (fixed) & Silk Ribbon (hero flow)
+     5. Adaptive Canvases: Ambient Starlight & Silk Ribbon
      --------------------------------------------------------- */
   let ambW = 0;
   let ambH = 0;
@@ -205,28 +405,32 @@
   const motes = [];
   const sparks = [];
 
-  function initMotes(w, h) {
-    const count = w < 768 ? 16 : 30;
-    motes.length = 0;
-    for (let i = 0; i < count; i++) {
+  function syncMotePool(w, h) {
+    const desired = targetMoteCount(w);
+    if (motes.length > desired) {
+      motes.length = desired;
+    }
+    while (motes.length < desired) {
+      const i = motes.length;
       motes.push({
         x: Math.random() * w,
         y: Math.random() * h,
         r: 0.75 + Math.random() * 1.35,
-        vx: (Math.random() - 0.5) * 0.14,
-        vy: -0.05 - Math.random() * 0.12,
-        alpha: 0.18 + Math.random() * 0.38,
+        vx: (Math.random() - 0.5) * 0.13,
+        vy: -0.045 - Math.random() * 0.11,
+        alpha: 0.18 + Math.random() * 0.36,
         hue: i % 5
       });
     }
   }
 
-  function resizeCanvases() {
+  function resizeCanvases(force = false) {
     const nextW = document.documentElement.clientWidth;
     const nextH = window.innerHeight;
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = perfTier === 0 ? 1 : 2;
+    const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
-    if (nextW === ambW && nextH === ambH && nextDpr === dpr) return;
+    if (!force && nextW === ambW && nextH === ambH && nextDpr === dpr) return;
     ambW = nextW;
     ambH = nextH;
     ribW = nextW;
@@ -241,20 +445,16 @@
     ribbonCanvas.height = Math.floor(ribH * dpr);
     ribbonCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    if (motes.length === 0) {
-      initMotes(ambW, ambH);
-    } else {
-      for (const m of motes) {
-        if (m.x > ambW) m.x = m.x % ambW;
-        if (m.y > ambH) m.y = m.y % ambH;
-      }
+    syncMotePool(ambW, ambH);
+    for (const m of motes) {
+      if (m.x > ambW) m.x = m.x % ambW;
+      if (m.y > ambH) m.y = m.y % ambH;
     }
-
     renderBoth();
   }
 
   function spawnSparkFromElement(el) {
-    if (sparks.length > 40) return;
+    if (sparks.length > 36) return;
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height * 0.35;
@@ -262,10 +462,10 @@
       sparks.push({
         x: cx + (Math.random() - 0.5) * 10,
         y: cy,
-        vx: (Math.random() - 0.5) * 0.9,
-        vy: -0.6 - Math.random() * 1.0,
+        vx: (Math.random() - 0.5) * 0.85,
+        vy: -0.55 - Math.random() * 0.95,
         life: 1,
-        r: 1.4 + Math.random() * 1.5
+        r: 1.4 + Math.random() * 1.4
       });
     }
     syncLoop();
@@ -275,14 +475,15 @@
     const isDark = html.getAttribute("data-theme") === "dark";
     ambientCtx.clearRect(0, 0, ambW, ambH);
 
+    const speed = motionSpeedScale();
     const palette = isDark
       ? ["#38bdf8", "#cbd5e1", "#818cf8", "#34d399", "#f472b6"]
       : ["#0284c7", "#64748b", "#0369a1", "#059669", "#db2777"];
 
     for (const m of motes) {
-      if (!timeStopped && !reducedMotion && dt > 0) {
-        m.x += m.vx * dt;
-        m.y += m.vy * dt;
+      if (!timeStopped && dt > 0) {
+        m.x += m.vx * dt * speed;
+        m.y += m.vy * dt * speed;
         if (m.y < -12) { m.y = ambH + 12; m.x = Math.random() * ambW; }
         if (m.x < -12) m.x = ambW + 12;
         if (m.x > ambW + 12) m.x = -12;
@@ -335,7 +536,7 @@
     }
 
     let localPointerY = null;
-    if (pointer.active && !reducedMotion) {
+    if (pointer.active) {
       const rTop = ribbonCanvas.offsetTop - window.scrollY;
       const relY = pointer.y - rTop;
       if (relY > -140 && relY < ribH + 140) {
@@ -343,21 +544,23 @@
       }
     }
 
+    const step = ribbonStepPx();
+    const ampFactor = reducedMotion ? 0.72 : 1.0;
+
     const strokeWave = (lineWidth, alpha, ampScale, phaseShift) => {
       ribbonCtx.beginPath();
-      const step = 20;
       for (let x = 0; x <= ribW + step; x += step) {
         let pull = 0;
         if (localPointerY !== null) {
           const dist = Math.hypot(x - pointer.x, midY - localPointerY);
           if (dist < 220) {
-            pull = (1 - dist / 220) * (localPointerY - midY) * 0.22;
+            pull = (1 - dist / 220) * (localPointerY - midY) * (reducedMotion ? 0.14 : 0.22);
           }
         }
         const y =
           midY +
-          Math.sin(x * 0.0042 + phase + phaseShift) * 13 * ampScale +
-          Math.cos(x * 0.0085 - phase * 0.7) * 5.5 * ampScale +
+          Math.sin(x * 0.0042 + phase + phaseShift) * 13 * ampScale * ampFactor +
+          Math.cos(x * 0.0085 - phase * 0.7) * 5.5 * ampScale * ampFactor +
           pull;
         if (x === 0) ribbonCtx.moveTo(x, y);
         else ribbonCtx.lineTo(x, y);
@@ -370,7 +573,9 @@
 
     strokeWave(8, isDark ? 0.22 : 0.16, 1.0, 0);
     strokeWave(1.4, isDark ? 0.85 : 0.72, 1.0, 0);
-    strokeWave(0.85, isDark ? 0.38 : 0.3, 0.65, 1.3);
+    if (perfTier > 0) {
+      strokeWave(0.85, isDark ? 0.38 : 0.3, 0.65, 1.3);
+    }
     ribbonCtx.globalAlpha = 1;
   }
 
@@ -380,22 +585,31 @@
   }
 
   function shouldAnimate() {
-    if (document.hidden) return false;
-    if (timeStopped) return false;
-    if (reducedMotion) return sparks.length > 0;
-    return true;
+    return !document.hidden && !timeStopped;
   }
 
   function tick(ts) {
     rafId = null;
     if (!shouldAnimate()) return;
 
-    const dt = lastTs ? Math.min((ts - lastTs) / 16.667, 2.5) : 1;
+    const rawDeltaMs = lastTs ? (ts - lastTs) : 16.667;
     lastTs = ts;
 
-    if (!reducedMotion) {
-      phase += 0.0085 * dt;
+    // Live FPS governor: step down gracefully if device struggles (<~28fps sustained)
+    if (rawDeltaMs > 36 && perfTier > 0) {
+      slowFrameStreak++;
+      if (slowFrameStreak >= 20) {
+        perfTier--;
+        slowFrameStreak = 0;
+        resizeCanvases(true);
+      }
+    } else if (rawDeltaMs < 24) {
+      slowFrameStreak = Math.max(0, slowFrameStreak - 1);
     }
+
+    const dt = Math.min(rawDeltaMs / 16.667, 2.5);
+    phase += 0.008 * dt * motionSpeedScale();
+
     drawAmbient(dt);
     drawRibbon();
 
@@ -417,15 +631,15 @@
   }
 
   /* ---------------------------------------------------------
-     5. Listeners, 1Hz Clock Timer, Scroll & Progressive Reveal
+     6. Listeners, 1Hz Clock Timer, Scroll & Reveal
      --------------------------------------------------------- */
-  window.addEventListener("resize", resizeCanvases, { passive: true });
+  window.addEventListener("resize", () => resizeCanvases(false), { passive: true });
   document.addEventListener("visibilitychange", syncLoop);
 
   if (motionQuery.addEventListener) {
     motionQuery.addEventListener("change", (e) => {
       reducedMotion = e.matches;
-      syncLoop();
+      syncMotePool(ambW, ambH);
       renderBoth();
     });
   }
@@ -463,18 +677,16 @@
     document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
   }
 
-  // Initialize theme, clock, canvases & animation loop after all state is declared
   applyTheme(readSavedTheme() || html.getAttribute("data-theme") || "dark", false);
   requestAnimationFrame(() => {
     requestAnimationFrame(() => html.classList.remove("no-theme-transition"));
   });
 
-  // Clean 1Hz clock updates (never thrashes layout at 144fps)
   updateClock(true);
   setInterval(() => {
     if (!document.hidden && !timeStopped) updateClock(false);
   }, 1000);
 
-  resizeCanvases();
+  resizeCanvases(true);
   syncLoop();
 })();
